@@ -1,0 +1,1 @@
+"""LingTrip AI backend package."""
