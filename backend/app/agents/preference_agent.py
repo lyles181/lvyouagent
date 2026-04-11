@@ -12,91 +12,94 @@ class PreferenceAgent(BaseAgent):
         payload: TripPlanningRequest,
         live_context: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        if self.qwen_client.available:
+        if self.llm_client.available:
             try:
-                return await self._generate_with_qwen(payload, live_context or {})
+                return await self._generate_with_llm(payload, live_context or {})
             except Exception:
                 if not self.settings.allow_demo_mode:
                     raise
 
         return self._fallback_profile(payload)
 
-    async def _generate_with_qwen(
+    async def _generate_with_llm(
         self,
         payload: TripPlanningRequest,
         live_context: dict[str, Any],
     ) -> dict[str, Any]:
         system_prompt = (
-            "你是一名专业旅行偏好分析顾问。"
-            "你要分析用户的原始文字输入，提炼真实偏好、预算策略和旅行重点。"
-            "只输出 JSON，不要输出解释。"
+            "You are a travel preference analyst. "
+            "Read the user's original wording carefully and infer real interests, budget strategy, pace, and must-have experiences. "
+            "Return valid JSON only."
         )
         user_prompt = f"""
-请根据以下旅行需求，输出 JSON：
+Analyze this trip request and return JSON with the following shape:
 {{
-  "persona_title": "一句话概括用户旅行风格",
-  "travel_focus": "100字内总结旅行重点",
-  "experience_goals": ["目标1", "目标2", "目标3"],
-  "cost_strategy": "预算分配建议",
-  "must_have_tags": ["标签1", "标签2", "标签3"],
-  "vibe_keywords": ["关键词1", "关键词2", "关键词3"]
+  "persona_title": "one-line travel persona",
+  "travel_focus": "concise summary of the user's main travel goal",
+  "experience_goals": ["goal 1", "goal 2", "goal 3"],
+  "cost_strategy": "how to allocate budget",
+  "must_have_tags": ["tag 1", "tag 2", "tag 3"],
+  "vibe_keywords": ["keyword 1", "keyword 2", "keyword 3"]
 }}
 
-用户结构化信息：
-- 目的地：{payload.destination}
-- 出行日期：{payload.start_date} 到 {payload.end_date}
-- 出行人数：{payload.travelers}
-- 预算档位：{payload.budget_level}
-- 人均预算目标：{payload.budget_amount_per_person if payload.budget_amount_per_person is not None else "未填写"}
-- 交通偏好：{payload.preferred_transport}
-- 酒店风格：{payload.hotel_style}
-- 行程节奏：{payload.pace}
+Structured inputs:
+- destination: {payload.destination}
+- dates: {payload.start_date} to {payload.end_date}
+- travelers: {payload.travelers}
+- budget_level: {payload.budget_level}
+- budget_amount_per_person: {payload.budget_amount_per_person if payload.budget_amount_per_person is not None else "not provided"}
+- preferred_transport: {payload.preferred_transport}
+- hotel_style: {payload.hotel_style}
+- pace: {payload.pace}
 
-用户原始文字输入：
-- 兴趣偏好原文：{payload.interests_text or ", ".join(payload.interests) or "无"}
-- 餐饮偏好原文：{payload.food_preferences_text or ", ".join(payload.food_preferences) or "无"}
-- 补充说明原文：{payload.notes or "无"}
-- 全量需求原文：{payload.user_prompt or "无"}
+Original text inputs:
+- interests_text: {payload.interests_text or ", ".join(payload.interests) or "not provided"}
+- food_preferences_text: {payload.food_preferences_text or ", ".join(payload.food_preferences) or "not provided"}
+- notes: {payload.notes or "not provided"}
+- full_user_prompt: {payload.user_prompt or "not provided"}
 
-实时上下文：
+Live context:
 {live_context}
 """
-        return await self.qwen_client.complete_json(
+        return await self.llm_client.complete_json(
             system_prompt=system_prompt,
             user_prompt=user_prompt,
-            temperature=0.4,
+            temperature=0.3,
         )
 
     def _fallback_profile(self, payload: TripPlanningRequest) -> dict[str, Any]:
         interest_text = (
             payload.interests_text
-            or "、".join(payload.interests[:3])
-            or "城市地标与在地体验"
+            or ", ".join(payload.interests[:3])
+            or "city landmarks and local experiences"
         )
         pace_map = {
-            "relaxed": "轻松慢游",
-            "balanced": "张弛有度",
-            "intensive": "高密度探索",
+            "relaxed": "relaxed",
+            "balanced": "balanced",
+            "intensive": "high-energy",
         }
         budget_map = {
-            "economy": "优先控制核心花费，把预算集中在高性价比景点和餐饮上",
-            "balanced": "维持体验与预算平衡，兼顾经典景点、特色餐饮与舒适住宿",
-            "premium": "优先保证体验品质，在酒店、特色餐厅和深度体验上适度加码",
+            "economy": "Keep the budget focused on high-value sights and practical dining choices.",
+            "balanced": "Balance classic attractions, local food, and comfortable stays.",
+            "premium": "Prioritize quality stays, standout meals, and richer experiences.",
         }
         extra_budget_note = (
-            f" 目标人均预算约为 {payload.budget_amount_per_person:.0f} 元。"
+            f" Target budget per traveler is around {payload.budget_amount_per_person:.0f}."
             if payload.budget_amount_per_person is not None
             else ""
         )
         return {
-            "persona_title": f"{pace_map.get(payload.pace, '张弛有度')}的{payload.destination}探索者",
-            "travel_focus": f"本次旅程以{interest_text}为核心，兼顾路线顺畅、预算清晰和体验完整。{extra_budget_note}",
+            "persona_title": f"{pace_map.get(payload.pace, 'balanced')} {payload.destination} explorer",
+            "travel_focus": (
+                f"This trip centers on {interest_text}, while keeping routing practical and the budget readable."
+                f"{extra_budget_note}"
+            ),
             "experience_goals": [
-                "每天有明确主题，避免在多个平台反复查资料",
-                "景点、餐饮、酒店形成顺路组合，减少折返",
-                "在预算可控前提下保留目的地代表性体验",
+                "Make each day feel intentional rather than overfilled.",
+                "Keep attractions, meals, and hotel choices aligned to the same areas.",
+                "Retain local signature experiences without losing budget visibility.",
             ],
             "cost_strategy": budget_map.get(payload.budget_level, budget_map["balanced"]),
-            "must_have_tags": payload.interests[:4] or ["地标", "美食", "步行友好"],
+            "must_have_tags": payload.interests[:4] or ["landmark", "food", "walkable"],
             "vibe_keywords": [payload.destination, payload.pace, payload.budget_level],
         }

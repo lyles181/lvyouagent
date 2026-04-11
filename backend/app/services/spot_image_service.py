@@ -5,7 +5,7 @@ from typing import Any
 
 import httpx
 
-from app.agents.qwen_client import QwenClient
+from app.agents.llm_client import LLMClient
 from app.runtime_settings import get_runtime_settings
 
 AMAP_PLACE_TEXT_URL = "https://restapi.amap.com/v3/place/text"
@@ -13,8 +13,8 @@ OPENVERSE_URL = "https://api.openverse.org/v1/images/"
 
 
 class SpotImageService:
-    def __init__(self, qwen_client: QwenClient):
-        self.qwen_client = qwen_client
+    def __init__(self, llm_client: LLMClient):
+        self.llm_client = llm_client
 
     async def enrich_plan_images(
         self,
@@ -83,32 +83,31 @@ class SpotImageService:
         destination: str,
         candidates: list[dict[str, Any]],
     ) -> dict[str, str]:
-        if not self.qwen_client.available:
+        if not self.llm_client.available:
             return {}
 
         system_prompt = (
-            "你是旅行图片检索助手。"
-            "请根据景点名、地址和目的地，输出更适合搜索真实景点照片的关键词。"
-            "不要生成图片，只输出搜索 query。"
-            "只输出 JSON。"
+            "You help search for real scenic photos. "
+            "Given a destination, spot name, and address, return better search queries for finding real-world place photos. "
+            "Do not generate images. Return JSON only."
         )
         user_prompt = f"""
-请为以下景点生成图片搜索词，返回 JSON：
+Return JSON in this shape:
 {{
   "queries": [
     {{
-      "id": "条目ID",
-      "search_query": "适合搜索真实景点照片的关键词，可中英混合"
+      "id": "item id",
+      "search_query": "search query for real scenic photos"
     }}
   ]
 }}
 
-目的地：{destination}
-条目：{candidates}
+Destination: {destination}
+Candidates: {candidates}
 """
 
         try:
-            data = await self.qwen_client.complete_json(
+            data = await self.llm_client.complete_json(
                 system_prompt=system_prompt,
                 user_prompt=user_prompt,
                 temperature=0.2,
@@ -143,11 +142,10 @@ class SpotImageService:
         if amap:
             return amap
 
-        openverse = await self._search_openverse(
+        return await self._search_openverse(
             client,
             query=query or self._fallback_query(destination, candidate),
         )
-        return openverse
 
     async def _search_amap_photo(
         self,

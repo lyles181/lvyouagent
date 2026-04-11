@@ -6,8 +6,8 @@ from typing import Any
 
 from app.agents.budget_agent import BudgetAgent
 from app.agents.itinerary_agent import ItineraryAgent
+from app.agents.llm_client import LLMClient
 from app.agents.preference_agent import PreferenceAgent
-from app.agents.qwen_client import QwenClient
 from app.agents.route_agent import RouteAgent
 from app.schemas import TripPlanningRequest
 from app.services.live_context_service import LiveContextService
@@ -24,13 +24,14 @@ class PlannerService:
     ]
 
     def __init__(self) -> None:
-        qwen_client = QwenClient()
-        self.preference_agent = PreferenceAgent(qwen_client)
-        self.itinerary_agent = ItineraryAgent(qwen_client)
-        self.route_agent = RouteAgent(qwen_client)
-        self.budget_agent = BudgetAgent(qwen_client)
+        llm_client = LLMClient()
+        self.llm_client = llm_client
+        self.preference_agent = PreferenceAgent(llm_client)
+        self.itinerary_agent = ItineraryAgent(llm_client)
+        self.route_agent = RouteAgent(llm_client)
+        self.budget_agent = BudgetAgent(llm_client)
         self.live_context_service = LiveContextService()
-        self.spot_image_service = SpotImageService(qwen_client)
+        self.spot_image_service = SpotImageService(llm_client)
 
     async def generate_trip(self, payload: TripPlanningRequest) -> dict[str, Any]:
         live_context = await self.live_context_service.build_context(payload)
@@ -82,7 +83,7 @@ class PlannerService:
 
     def _payload_from_plan(self, plan: dict[str, Any]) -> TripPlanningRequest:
         return TripPlanningRequest(
-            destination=str(plan.get("destination") or "目的地待定"),
+            destination=str(plan.get("destination") or "Destination"),
             start_date=self._parse_date(plan.get("start_date")),
             end_date=self._parse_date(plan.get("end_date")),
             travelers=max(1, int(plan.get("travelers") or 1)),
@@ -93,7 +94,7 @@ class PlannerService:
             preferred_transport=str(plan.get("preferred_transport") or "mixed"),
             food_preferences=list(plan.get("food_preferences") or []),
             food_preferences_text=str(plan.get("food_preferences_text") or ""),
-            hotel_style=str(plan.get("hotel_style") or "设计感酒店"),
+            hotel_style=str(plan.get("hotel_style") or "design hotel"),
             pace=str(plan.get("pace") or "balanced"),
             notes=str(plan.get("notes") or ""),
             user_prompt=str(plan.get("user_prompt") or ""),
@@ -135,9 +136,9 @@ class PlannerService:
             days.append(
                 {
                     "date": current_date.isoformat(),
-                    "theme": raw_day.get("theme") or f"第 {day_index + 1} 天主题探索",
+                    "theme": raw_day.get("theme") or f"Day {day_index + 1} route",
                     "summary": raw_day.get("summary")
-                    or f"围绕 {payload.destination} 的代表性体验展开，兼顾景点效率、用餐节奏与住宿舒适度。",
+                    or f"A destination-aligned day in {payload.destination} with editable stops and readable pacing.",
                     "items": items,
                     "route": {"center": None, "segments": [], "polyline": []},
                 }
@@ -146,15 +147,17 @@ class PlannerService:
         preference_summary = (
             profile.get("travel_focus")
             or plan.get("agent_insights", {}).get("preference_summary")
-            or f"围绕 {payload.destination} 生成一份兼顾偏好、预算和路线顺序的智能旅程。"
+            or f"An itinerary for {payload.destination} that balances preferences, budget, and routing."
+        )
+
+        planner_mode = str(
+            plan.get("planner_mode")
+            or (self.llm_client.active_provider if self.llm_client.available else "demo")
         )
 
         return {
-            "planner_mode": str(
-                plan.get("planner_mode")
-                or ("qwen" if self.preference_agent.qwen_client.available else "demo")
-            ),
-            "title": str(plan.get("title") or f"{payload.destination}{day_count}天智能旅行方案"),
+            "planner_mode": planner_mode,
+            "title": str(plan.get("title") or f"{payload.destination} {day_count}-day smart itinerary"),
             "destination": payload.destination,
             "start_date": payload.start_date.isoformat(),
             "end_date": payload.end_date.isoformat(),
@@ -214,10 +217,13 @@ class PlannerService:
 
         return {
             "id": str(item.get("id") or f"d{day_index + 1}-{item_index + 1}"),
-            "name": str(item.get("name") or f"待定行程 {item_index + 1}"),
+            "name": str(item.get("name") or f"Stop {item_index + 1}"),
             "category": category,
             "address": str(item.get("address") or payload.destination),
-            "description": str(item.get("description") or "支持手动编辑描述，以适配真实出行节奏。"),
+            "description": str(
+                item.get("description")
+                or "Editable itinerary item. Update the description if you want a more specific focus."
+            ),
             "start_time": str(item.get("start_time") or time_slot[0]),
             "end_time": str(item.get("end_time") or time_slot[1]),
             "duration_hours": self._number(item.get("duration_hours"), time_slot[2]),
@@ -275,25 +281,25 @@ class PlannerService:
             base_price = {"economy": 420, "balanced": 680, "premium": 1080}[payload.budget_level]
             hotels = [
                 {
-                    "name": f"{payload.destination}核心区精选酒店",
-                    "address": f"{payload.destination}核心城区",
+                    "name": f"{payload.destination} core district hotel",
+                    "address": f"{payload.destination} city center",
                     "price_per_night": base_price,
-                    "reason": "通勤效率高，适合作为多日行程的稳定基地。",
+                    "reason": "Good transport efficiency for multi-day itineraries.",
                 },
                 {
-                    "name": f"{payload.destination}设计型精品酒店",
-                    "address": f"{payload.destination}热门街区",
+                    "name": f"{payload.destination} design stay",
+                    "address": f"{payload.destination} lively central district",
                     "price_per_night": int(base_price * 1.18),
-                    "reason": "适合注重页面感与入住体验的旅行者。",
+                    "reason": "A better fit when the user wants a more polished stay experience.",
                 },
             ]
 
         return [
             {
-                "name": str(hotel.get("name") or f"{payload.destination}舒适酒店"),
-                "address": str(hotel.get("address") or f"{payload.destination}中心区域"),
+                "name": str(hotel.get("name") or f"{payload.destination} comfortable hotel"),
+                "address": str(hotel.get("address") or f"{payload.destination} central area"),
                 "price_per_night": int(self._number(hotel.get("price_per_night"), 680)),
-                "reason": str(hotel.get("reason") or "交通便利，适合串联主要景点。"),
+                "reason": str(hotel.get("reason") or "Convenient base for major attractions."),
             }
             for hotel in hotels[:5]
         ]
@@ -308,30 +314,28 @@ class PlannerService:
             base_budget = {"economy": 68, "balanced": 118, "premium": 198}[payload.budget_level]
             restaurants = [
                 {
-                    "name": f"{payload.destination}在地风味餐厅",
-                    "address": f"{payload.destination}热门街区",
+                    "name": f"{payload.destination} local restaurant",
+                    "address": f"{payload.destination} central district",
                     "budget": base_budget,
-                    "signature": "招牌本地菜",
-                    "reason": "适合补足目的地代表性味觉体验。",
+                    "signature": "local signature dish",
+                    "reason": "A dependable local meal stop that fits the main route.",
                 },
                 {
-                    "name": f"{payload.destination}人气小馆",
-                    "address": f"{payload.destination}居民区周边",
+                    "name": f"{payload.destination} popular cafe",
+                    "address": f"{payload.destination} walkable neighborhood",
                     "budget": int(base_budget * 0.8),
-                    "signature": "街区口碑菜",
-                    "reason": "更适合轻量用餐和真实在地感。",
+                    "signature": "light meal or dessert",
+                    "reason": "Useful as a lighter stop in a more relaxed time slot.",
                 },
             ]
 
         return [
             {
-                "name": str(restaurant.get("name") or f"{payload.destination}特色餐厅"),
-                "address": str(restaurant.get("address") or f"{payload.destination}核心商圈"),
+                "name": str(restaurant.get("name") or f"{payload.destination} featured restaurant"),
+                "address": str(restaurant.get("address") or f"{payload.destination} core area"),
                 "budget": int(self._number(restaurant.get("budget"), 108)),
-                "signature": str(restaurant.get("signature") or "推荐菜品"),
-                "reason": str(
-                    restaurant.get("reason") or "适合衔接附近景点作为顺路用餐点。"
-                ),
+                "signature": str(restaurant.get("signature") or "recommended dish"),
+                "reason": str(restaurant.get("reason") or "Fits the route and local food goal."),
             }
             for restaurant in restaurants[:6]
         ]
@@ -347,7 +351,7 @@ class PlannerService:
             "name": restaurant["name"],
             "category": "food",
             "address": restaurant["address"],
-            "description": f"推荐尝试：{restaurant.get('signature', '在地特色菜')}",
+            "description": f"Recommended meal: {restaurant.get('signature', 'local specialties')}",
             "start_time": "18:30",
             "end_time": "20:00",
             "duration_hours": 1.5,
@@ -358,7 +362,7 @@ class PlannerService:
                 "transport": 15,
                 "other": 0,
             },
-            "tags": ["美食", "顺路安排"],
+            "tags": ["food", "route-friendly"],
             "note": restaurant["reason"],
             "image_url": "",
             "coordinate": None,
@@ -375,7 +379,7 @@ class PlannerService:
             "name": hotel["name"],
             "category": "hotel",
             "address": hotel["address"],
-            "description": "作为当日收尾住宿点，便于第二天继续出发。",
+            "description": "End-of-day stay used as the base for the next morning.",
             "start_time": "20:30",
             "end_time": "21:00",
             "duration_hours": 0.5,
@@ -386,7 +390,7 @@ class PlannerService:
                 "transport": 0,
                 "other": 0,
             },
-            "tags": ["住宿", "舒适"],
+            "tags": ["hotel", "comfortable"],
             "note": hotel["reason"],
             "image_url": "",
             "coordinate": None,
@@ -399,9 +403,9 @@ class PlannerService:
 
         tips.extend(
             [
-                f"{payload.destination}热门景点建议提前预约，避免到场后排队影响节奏。",
-                "地图与预算会在编辑行程后同步更新，建议每次调整后保存一版。",
-                "如果天气变化较大，可优先保留室内项目并把户外路线放到清晨或傍晚。",
+                f"Popular stops in {payload.destination} may require advance booking.",
+                "Save after edits so route and budget data stay in sync.",
+                "If weather changes, move indoor stops earlier and outdoor stops to clearer time windows.",
             ]
         )
         return tips[:5]
@@ -437,6 +441,4 @@ class PlannerService:
         if isinstance(value, str):
             return date.fromisoformat(value)
         return date.today()
-
-
 planner_service = PlannerService()

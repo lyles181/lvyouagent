@@ -173,10 +173,16 @@ export interface PlanningFormPayload {
 }
 
 export interface IntegrationSettings {
+  active_model_provider: 'qwen' | 'openai'
+  active_model_label: string
   dashscope_api_key_masked: string
   dashscope_configured: boolean
   dashscope_base_url: string
   dashscope_model: string
+  openai_api_key_masked: string
+  openai_configured: boolean
+  openai_base_url: string
+  openai_model: string
   amap_web_key_masked: string
   amap_configured: boolean
   live_data_enabled: boolean
@@ -184,15 +190,24 @@ export interface IntegrationSettings {
 }
 
 export interface IntegrationSettingsUpdate {
+  active_model_provider?: 'qwen' | 'openai'
   dashscope_api_key?: string
   dashscope_base_url?: string
   dashscope_model?: string
+  openai_api_key?: string
+  openai_base_url?: string
+  openai_model?: string
   amap_web_key?: string
 }
 
 export interface IntegrationTestResponse {
+  active_model_provider: 'qwen' | 'openai'
+  active_model_connected: boolean
+  active_model_message: string
   dashscope_connected: boolean
   dashscope_message: string
+  openai_connected: boolean
+  openai_message: string
   amap_configured: boolean
   live_data_enabled: boolean
 }

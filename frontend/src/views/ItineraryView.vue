@@ -45,6 +45,7 @@
     <main class="workspace-main">
       <section class="panel workspace-header">
         <div v-if="currentPlan" class="stack">
+          <span class="status-pill status-pill--active-provider">{{ plannerModeLabel(currentPlan.planner_mode) }}</span>
           <span class="status-pill">{{ currentPlan.planner_mode === 'qwen' ? 'Qwen 行程工作台' : 'Demo 行程工作台' }}</span>
           <h1>{{ currentPlan.title }}</h1>
           <p class="muted">{{ currentPlan.overview }}</p>
@@ -341,6 +342,11 @@ const sections = [
 const currentTrip = computed(() => tripStore.currentTrip)
 const currentPlan = computed(() => currentTrip.value?.plan ?? null)
 const currentDay = computed(() => currentPlan.value?.days[selectedDay.value] ?? null)
+function plannerModeLabel(mode: string) {
+  if (mode === 'qwen') return 'Qwen 工作台'
+  if (mode === 'openai') return 'OpenAI 工作台'
+  return 'Demo 工作台'
+}
 const totalStops = computed(() =>
   currentPlan.value ? currentPlan.value.days.reduce((sum, day) => sum + day.items.length, 0) : 0,
 )
@@ -544,3 +550,9 @@ async function goDashboard() {
   await router.push({ name: 'dashboard' })
 }
 </script>
+
+<style scoped>
+.workspace-header .stack > .status-pill:not(.status-pill--active-provider) {
+  display: none;
+}
+</style>

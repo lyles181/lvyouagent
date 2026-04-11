@@ -28,6 +28,6 @@ class BudgetAgent(BaseAgent):
         }
         plan.setdefault("agent_insights", {})
         plan["agent_insights"]["budget_strategy"] = (
-            "预算会随着景点、餐饮和住宿的编辑即时变化，适合边调整边控制总成本。"
+            "Budget updates automatically when itinerary items are edited, reordered, added, or removed."
         )
         return plan

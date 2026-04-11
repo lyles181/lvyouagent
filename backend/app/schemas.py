@@ -44,7 +44,7 @@ class TripPlanningRequest(BaseModel):
     preferred_transport: Literal["walking", "public", "taxi", "mixed"] = "mixed"
     food_preferences: list[str] = Field(default_factory=list)
     food_preferences_text: str = Field(default="", max_length=300)
-    hotel_style: str = Field(default="设计感酒店", max_length=80)
+    hotel_style: str = Field(default="design hotel", max_length=80)
     pace: Literal["relaxed", "balanced", "intensive"] = "balanced"
     notes: str = Field(default="", max_length=600)
     user_prompt: str = Field(default="", max_length=1600)
@@ -52,9 +52,9 @@ class TripPlanningRequest(BaseModel):
     @model_validator(mode="after")
     def validate_date_range(self) -> "TripPlanningRequest":
         if self.end_date < self.start_date:
-            raise ValueError("结束日期不能早于开始日期")
+            raise ValueError("End date cannot be earlier than start date.")
         if (self.end_date - self.start_date).days > 14:
-            raise ValueError("单次规划最多支持 15 天行程")
+            raise ValueError("Trip planning currently supports up to 15 days.")
         return self
 
 
@@ -91,10 +91,19 @@ class MessageResponse(BaseModel):
 
 
 class IntegrationSettingsRead(BaseModel):
+    active_model_provider: Literal["qwen", "openai"] = "qwen"
+    active_model_label: str = "Qwen"
+
     dashscope_api_key_masked: str = ""
     dashscope_configured: bool = False
     dashscope_base_url: str
     dashscope_model: str
+
+    openai_api_key_masked: str = ""
+    openai_configured: bool = False
+    openai_base_url: str
+    openai_model: str
+
     amap_web_key_masked: str = ""
     amap_configured: bool = False
     live_data_enabled: bool = False
@@ -102,14 +111,29 @@ class IntegrationSettingsRead(BaseModel):
 
 
 class IntegrationSettingsUpdate(BaseModel):
+    active_model_provider: Literal["qwen", "openai"] | None = None
+
     dashscope_api_key: str | None = Field(default=None, max_length=256)
     dashscope_base_url: str | None = Field(default=None, max_length=255)
     dashscope_model: str | None = Field(default=None, max_length=120)
+
+    openai_api_key: str | None = Field(default=None, max_length=256)
+    openai_base_url: str | None = Field(default=None, max_length=255)
+    openai_model: str | None = Field(default=None, max_length=120)
+
     amap_web_key: str | None = Field(default=None, max_length=128)
 
 
 class IntegrationTestResponse(BaseModel):
+    active_model_provider: Literal["qwen", "openai"] = "qwen"
+    active_model_connected: bool
+    active_model_message: str
+
     dashscope_connected: bool
     dashscope_message: str
+
+    openai_connected: bool
+    openai_message: str
+
     amap_configured: bool
     live_data_enabled: bool
